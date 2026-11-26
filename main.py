@@ -1,5 +1,6 @@
 import json
 import os
+from urllib.parse import urlparse
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from fastapi import FastAPI, HTTPException
@@ -18,13 +19,25 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-DB_CONFIG = {
-    "dbname": os.getenv("PG_DBNAME", "crowdfield_gis"),
-    "user": os.getenv("PG_USER", "postgres"),
-    "password": os.getenv("PG_PASSWORD", "CHANGE_ME_LOCALLY"),
-    "host": os.getenv("PG_HOST", "localhost"),
-    "port": os.getenv("PG_PORT", "5432")
-}
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+if DATABASE_URL:
+    parsed = urlparse(DATABASE_URL)
+    DB_CONFIG = {
+        "dbname": parsed.path.lstrip("/"),
+        "user": parsed.username,
+        "password": parsed.password,
+        "host": parsed.hostname,
+        "port": parsed.port or 5432,
+    }
+else:
+    DB_CONFIG = {
+        "dbname": os.getenv("PG_DBNAME", "crowdfield_gis"),
+        "user": os.getenv("PG_USER", "postgres"),
+        "password": os.getenv("PG_PASSWORD", "CHANGE_ME_LOCALLY"),
+        "host": os.getenv("PG_HOST", "localhost"),
+        "port": os.getenv("PG_PORT", "5432"),
+    }
 
 def get_db_connection():
     return psycopg2.connect(**DB_CONFIG, cursor_factory=RealDictCursor)

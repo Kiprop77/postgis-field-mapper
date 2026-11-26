@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Project 3: Point & Line Field Mapper (PostGIS + FastAPI)</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    #sidebar {
+      width: 400px;
+      background: #f8fafc;
+      border-right: 1px solid #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      z-index: 1000;
+    }
+
+    .header {
+      padding: 18px;
+      background: #0f172a;
+      color: white;
+    }
+
+    .header h2 {
+      font-size: 1.15rem;
+      color: #38bdf8;
+      margin-bottom: 4px;
+    }
+
+    .header p {
+      font-size: 0.8rem;
+      color: #94a3b8;
+    }
+
+    /* Area of Interest Search Box */
+    .search-box {
+      padding: 12px 16px;
+      background: #e2e8f0;
+      border-bottom: 1px solid #cbd5e1;
+    }
+
+    .search-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .search-row input {
+      flex: 1;
+      padding: 8px 10px;
+      border: 1px solid #94a3b8;
+      border-radius: 6px;
+      font-size: 0.84rem;
+      background: white;
+      color: #0f172a;
+    }
+
+    .btn-search {
+      padding: 8px 12px;
+      background: #0284c7;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.82rem;
+      cursor: pointer;
+    }
+
+    .btn-search:hover {
+      background: #0369a1;
+    }
+
+    #search-status {
+      margin-top: 6px;
+      font-size: 0.74rem;
+      color: #334155;
+      min-height: 16px;
+    }
+
+    #form-panel {
+      display: none;
+      background: #eff6ff;
+      padding: 16px;
+      border-bottom: 2px solid #3b82f6;
+    }
+
+    #form-panel h3 {
+      font-size: 0.95rem;
+      color: #1e3a8a;
+      margin-bottom: 8px;
+    }
+
+    .containment-banner {
+      background: #fef3c7;
+      border: 1px solid #f59e0b;
+      color: #92400e;
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      margin-bottom: 10px;
+      display: none;
+      font-weight: 600;
+    }
+
+    .form-group {
+      margin-bottom: 10px;
+    }
+
+    .form-group label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #334155;
+      margin-bottom: 4px;
+    }
+
+    .form-group input,
+    .form-group select,
+    .form-group textarea {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 0.85rem;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 8px;
+      border: none;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-save {
+      background: #16a34a;
+      color: white;
+    }
+
+    .btn-save:hover {
+      background: #15803d;
+    }
+
+    .btn-cancel {
+      background: #e2e8f0;
+      color: #334155;
+    }
+
+    .feed-title {
+      padding: 12px 16px 4px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #475569;
+    }
+
+    #feature-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 16px;
+    }
+
+    .feature-card {
+      background: white;
+      padding: 12px;
+      border-radius: 8px;
+      margin-bottom: 10px;
+      border: 1px solid #e2e8f0;
+      cursor: pointer;
+      transition: border-color 0.2s;
+    }
+
+    .feature-card:hover {
+      border-color: #3b82f6;
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .feature-card h4 {
+      font-size: 0.95rem;
+      color: #0f172a;
+      margin-bottom: 4px;
+    }
+
+    .feature-card p {
+      font-size: 0.8rem;
+      color: #64748b;
+      margin-bottom: 6px;
+    }
+
+    .zone-note {
+      font-size: 0.75rem;
+      color: #b45309;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .tag {
+      display: inline-block;
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 12px;
+      background: #dcfce7;
+      color: #166534;
+      font-weight: 600;
+    }
+
+    .meta {
+      font-size: 0.75rem;
+      color: #0284c7;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .btn-delete {
+      background: none;
+      border: none;
+      color: #dc2626;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 2px 4px;
+      float: right;
+    }
+
+    .btn-delete:hover {
+      text-decoration: underline;
+    }
+
+    #map {
+      flex: 1;
+      height: 100%;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div id="sidebar">
+    <div class="header">
+      <h2>Point & Line Field Mapper</h2>
+      <p>Search an area, then digitize Points (markers) or Lines (polylines)</p>
+      <a href="http://127.0.0.1:8000/api/export/geojson" download="field_reports.geojson"
+        style="display:inline-block; margin-top:8px; font-size:0.78rem; color:#38bdf8; text-decoration:none;">
+        ⬇ Export GeoJSON for QGIS / GIS Desktop
+      </a>
+    </div>
+
+    <!-- Area of Interest Search Bar -->
+    <div class="search-box">
+      <div class="search-row">
+        <input type="text" id="aoi-input" placeholder="Search area of interest (e.g., Nyeri, Bomet, Juja)..." />
+        <button id="aoi-search-btn" class="btn-search" type="button">Search</button>
+      </div>
+      <div id="search-status"></div>
+    </div>
+
+    <div id="form-panel">
+      <h3>New Feature Attributes</h3>
+      <div id="containment-banner" class="containment-banner"></div>
+      <div class="form-group">
+        <label>Title / Feature Name</label>
+        <input type="text" id="feat-title" placeholder="e.g., Borehole #2 or Access Road Segment" required />
+      </div>
+      <div class="form-group">
+        <label>Category</label>
+        <select id="feat-category">
+          <option value="Infrastructure">Infrastructure / Utility</option>
+          <option value="Road / Corridor">Road / Corridor / Line</option>
+          <option value="Environmental Hazard">Environmental Hazard</option>
+          <option value="Agriculture">Agricultural Feature</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Field Notes</label>
+        <textarea id="feat-desc" rows="2" placeholder="Optional observations..."></textarea>
+      </div>
+      <div class="btn-row">
+        <button id="save-btn" class="btn btn-save">Save to PostGIS</button>
+        <button id="cancel-btn" class="btn btn-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="feed-title">Saved Database Features</div>
+    <div id="feature-list">Connecting to FastAPI backend...</div>
+  </div>
+
+  <div id="map"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+
+  <script>
+    const BASE_API = "http://127.0.0.1:8000/api";
+
+    const map = L.map('map').setView([-1.1026, 37.0132], 14);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19
+    }).addTo(map);
+
+    // --- AREA OF INTEREST GEOCODING SEARCH (NOMINATIM) ---
+    let aoiMarker = null;
+
+    async function searchAreaOfInterest() {
+      const query = document.getElementById('aoi-input').value.trim();
+      const statusEl = document.getElementById('search-status');
+      if (!query) {
+        statusEl.textContent = 'Enter a place name or area to jump there.';
+        return;
+      }
+
+      statusEl.textContent = 'Searching location...';
+      try {
+        const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
+        const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+        const results = await res.json();
+
+        if (!results || results.length === 0) {
+          statusEl.textContent = 'No matching location found. Try a broader or more specific name.';
+          return;
+        }
+
+        const place = results[0];
+        const lat = parseFloat(place.lat);
+        const lon = parseFloat(place.lon);
+
+        map.setView([lat, lon], 15);
+
+        if (aoiMarker) map.removeLayer(aoiMarker);
+        aoiMarker = L.circleMarker([lat, lon], {
+          radius: 7,
+          color: '#0f172a',
+          weight: 2,
+          fillColor: '#38bdf8',
+          fillOpacity: 0.9
+        }).addTo(map).bindPopup(`<strong>Area of Interest:</strong><br>${place.display_name}`).openPopup();
+
+        statusEl.textContent = `Moved to: ${place.display_name}`;
+      } catch (err) {
+        console.error('Geocoding error:', err);
+        statusEl.textContent = 'Search failed. Check your internet connection and try again.';
+      }
+    }
+
+    document.getElementById('aoi-search-btn').addEventListener('click', searchAreaOfInterest);
+    document.getElementById('aoi-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') searchAreaOfInterest();
+    });
+
+    function formatLength(meters) {
+      if (!meters || meters <= 0) return '';
+      return meters >= 1000 ? `${(meters / 1000).toFixed(2)} km` : `${meters.toFixed(1)} m`;
+    }
+
+    const savedLayer = L.geoJSON(null, {
+      onEachFeature: (feature, layer) => {
+        const { title, category, description, area_hectares, length_meters, inside_zones } = feature.properties;
+        const geomType = feature.geometry.type;
+        let metricHtml = '';
+        if (geomType === 'LineString' || geomType === 'MultiLineString') {
+          metricHtml = `<br><strong>Length:</strong> ${formatLength(length_meters)}`;
+        } else if (area_hectares > 0) {
+          metricHtml = `<br><strong>Area:</strong> ${area_hectares} ha`;
+        }
+        const zoneInfo = inside_zones ? `<br><strong>Inside Zone:</strong> ${inside_zones}` : '';
+        layer.bindPopup(`
+          <strong>${title}</strong><br>
+          <em>${category}</em>${metricHtml}${zoneInfo}<br>
+          <small>${description || ''}</small>
+        `);
+      },
+      style: (feature) => {
+        const isLine = feature.geometry.type === 'LineString' || feature.geometry.type === 'MultiLineString';
+        return isLine
+          ? { color: '#ea580c', weight: 4, opacity: 0.9 }
+          : { color: '#2563eb', weight: 2, fillOpacity: 0.25 };
+      }
+    }).addTo(map);
+
+    const drawnItems = new L.FeatureGroup().addTo(map);
+    let pendingGeometry = null;
+
+    const drawControl = new L.Control.Draw({
+      edit: { featureGroup: drawnItems, remove: false, edit: false },
+      draw: {
+        polyline: {
+          metric: true,
+          shapeOptions: { color: '#ea580c', weight: 4 }
+        },
+        rectangle: false,
+        circle: false,
+        circlemarker: false,
+        marker: true,
+        polygon: {
+          allowIntersection: false,
+          showArea: true,
+          shapeOptions: { color: '#2563eb', weight: 2, fillOpacity: 0.25 }
+        }
+      }
+    });
+    map.addControl(drawControl);
+
+    map.on(L.Draw.Event.CREATED, async (e) => {
+      drawnItems.clearLayers();
+      const layer = e.layer;
+      drawnItems.addLayer(layer);
+      pendingGeometry = layer.toGeoJSON().geometry;
+
+      const banner = document.getElementById('containment-banner');
+      banner.style.display = 'none';
+      document.getElementById('form-panel').style.display = 'block';
+      document.getElementById('feat-title').focus();
+
+      try {
+        const res = await fetch(`${BASE_API}/check-containment`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ geometry: pendingGeometry })
+        });
+        const data = await res.json();
+        if (data.containing_polygons && data.containing_polygons.length > 0) {
+          const names = data.containing_polygons.map(p => p.title).join(', ');
+          banner.textContent = `📍 Spatial match: Located inside "${names}"`;
+          banner.style.display = 'block';
+        }
+      } catch (err) {
+        console.error('Containment check failed:', err);
+      }
+    });
+
+    async function loadSavedFeatures() {
+      try {
+        const res = await fetch(`${BASE_API}/features`);
+        const geojson = await res.json();
+
+        savedLayer.clearLayers();
+        savedLayer.addData(geojson);
+
+        const list = document.getElementById('feature-list');
+        list.innerHTML = '';
+
+        if (geojson.features.length === 0) {
+          list.innerHTML = '<p style="font-size:0.85rem; color:#64748b;">No features saved yet. Search an area and draw a Point or Line!</p>';
+          return;
+        }
+
+        geojson.features.forEach(feat => {
+          const { id, title, category, description, area_hectares, length_meters, inside_zones } = feat.properties;
+          const geomType = feat.geometry.type;
+
+          let badgeLabel = 'Point';
+          if (geomType === 'LineString' || geomType === 'MultiLineString') {
+            badgeLabel = `Line • ${formatLength(length_meters)}`;
+          } else if (area_hectares > 0) {
+            badgeLabel = `${area_hectares} ha`;
+          }
+
+          const card = document.createElement('div');
+          card.className = 'feature-card';
+          card.innerHTML = `
+            <div class="card-top">
+              <h4>${title}</h4>
+              <span class="meta">${badgeLabel}</span>
+            </div>
+            <p>${description || 'No notes provided'}</p>
+            ${inside_zones ? `<div class="zone-note">Inside: ${inside_zones}</div>` : ''}
+            <span class="tag">${category}</span>
+            <button class="btn-delete" title="Delete feature">Delete</button>
+          `;
+
+          card.addEventListener('click', () => {
+            const tempLayer = L.geoJSON(feat);
+            if (feat.geometry.type === 'Point') {
+              const [lng, lat] = feat.geometry.coordinates;
+              map.setView([lat, lng], 17);
+            } else {
+              map.fitBounds(tempLayer.getBounds(), { maxZoom: 17 });
+            }
+          });
+
+          card.querySelector('.btn-delete').addEventListener('click', async (ev) => {
+            ev.stopPropagation();
+            if (!confirm(`Delete "${title}" from PostGIS?`)) return;
+
+            try {
+              const delRes = await fetch(`${BASE_API}/features/${id}`, { method: 'DELETE' });
+              if (!delRes.ok) throw new Error('Delete failed');
+              loadSavedFeatures();
+            } catch (err) {
+              alert('Could not delete feature: ' + err.message);
+            }
+          });
+
+          list.appendChild(card);
+        });
+      } catch (err) {
+        console.error(err);
+        document.getElementById('feature-list').innerHTML =
+          '<p style="color:#dc2626; font-size:0.85rem;">Cannot reach FastAPI server. Make sure uvicorn is running on port 8000.</p>';
+      }
+    }
+
+    document.getElementById('save-btn').addEventListener('click', async () => {
+      const title = document.getElementById('feat-title').value.trim();
+      const category = document.getElementById('feat-category').value;
+      const description = document.getElementById('feat-desc').value.trim();
+
+      if (!title || !pendingGeometry) {
+        alert('Please enter a feature title.');
+        return;
+      }
+
+      try {
+        const res = await fetch(`${BASE_API}/features`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title,
+            category,
+            description,
+            geometry: pendingGeometry
+          })
+        });
+
+        if (!res.ok) throw new Error('Failed to save feature');
+
+        resetForm();
+        loadSavedFeatures();
+      } catch (err) {
+        alert('Error saving feature to database: ' + err.message);
+      }
+    });
+
+    function resetForm() {
+      drawnItems.clearLayers();
+      pendingGeometry = null;
+      document.getElementById('feat-title').value = '';
+      document.getElementById('feat-desc').value = '';
+      document.getElementById('containment-banner').style.display = 'none';
+      document.getElementById('form-panel').style.display = 'none';
+    }
+
+    document.getElementById('cancel-btn').addEventListener('click', resetForm);
+
+    loadSavedFeatures();
+  </script>
+</body>
+
+</html>
